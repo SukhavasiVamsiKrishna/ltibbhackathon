@@ -244,3 +244,58 @@ show columns from donors;
     Hi this is webpage after making changes in GitHub Repo and CI CD Made visible here
   </body>
 </html>
+
+**pipeline-**
+
+pipeline {
+    agent any
+    
+    stages {
+        stage('checkout') {
+            steps {
+                git 'https://github.com/SukhavasiVamsiKrishna/ltibbhackathon.git'
+            }
+        }
+
+        stage('CQA') {
+            steps {
+                script {
+                    def scannerHome = tool 'bankproject'
+
+                    withSonarQubeEnv('mysonar') {
+                        sh " ${scannerHome}/bin/sonar-scanner -Dsonar.projectKey=bankproject"
+                    }
+                }
+            }
+        }
+
+        stage('QualityGates') {
+            steps {
+                waitForQualityGate abortPipeline: true, credentialsId: 'sonar'
+            }
+        }
+
+        stage('Image_Build') {
+            steps {
+                sh 'docker build -t 434415660202.dkr.ecr.us-east-2.amazonaws.com/bank:app .'
+                sh 'docker build -t 434415660202.dkr.ecr.us-east-2.amazonaws.com/bank:db database'
+            }
+        }
+        stage('ImageScan') {
+            steps {
+                sh 'trivy image 434415660202.dkr.ecr.us-east-2.amazonaws.com/bank:app >> app_report.txt'
+                sh 'trivy image 434415660202.dkr.ecr.us-east-2.amazonaws.com/bank:db >> db_report.txt'
+            }
+        }
+        stage('ECR_push') {
+            steps {
+                script {
+                    sh 'aws ecr get-login-password --region us-east-2 | docker login --username AWS --password-stdin 434415660202.dkr.ecr.us-east-2.amazonaws.com'
+                    sh 'docker push 434415660202.dkr.ecr.us-east-2.amazonaws.com/bank:app'
+                    sh 'docker push 434415660202.dkr.ecr.us-east-2.amazonaws.com/bank:db'
+                }
+            }
+        }
+    }
+}
+
